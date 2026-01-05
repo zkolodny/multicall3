@@ -5,6 +5,7 @@ node_modules
 target
 output
 venv
+dependencies
 
 .vscode
 

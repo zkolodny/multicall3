@@ -193,7 +193,8 @@ contract Multicall3 {
         // Finally, make sure the msg.value = SUM(call[0...i].value)
         require(msg.value == valAccumulator, "Multicall3: value mismatch");
         if (refundedValue > 0) {
-            payable(msg.sender).transfer(refundedValue);
+            (bool sent, ) = payable(msg.sender).call{value: refundedValue}("");
+            require(sent, "Failed to send refund");
         }
     }
 

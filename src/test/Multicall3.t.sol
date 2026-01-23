@@ -177,6 +177,42 @@ contract Multicall3Test is Test {
         multicall.aggregate3Value{value: 1}(calls3);
     }
 
+    function testAggregate3ValueRefundsOnFailure() public {
+        // Setup: 3 calls with allowFailure=true
+        // Call 1: 2 ETH - succeeds (sends to etherSink)
+        // Call 2: 1 ETH - fails (thisMethodReverts)
+        // Call 3: 0 ETH - succeeds (getBlockHash)
+        // Expected: 1 ETH should be refunded to sender
+
+        Multicall3.Call3Value[] memory calls = new Multicall3.Call3Value[](3);
+        calls[0] = Multicall3.Call3Value(
+            address(callee), true, 2 ether, abi.encodeWithSignature("sendBackValue(address)", address(etherSink))
+        );
+        calls[1] = Multicall3.Call3Value(address(callee), true, 1 ether, abi.encodeWithSignature("thisMethodReverts()"));
+        calls[2] =
+            Multicall3.Call3Value(address(callee), true, 0, abi.encodeWithSignature("getBlockHash(uint256)", block.number));
+
+        uint256 senderBalanceBefore = address(this).balance;
+        uint256 etherSinkBalanceBefore = address(etherSink).balance;
+
+        Multicall3.Result[] memory returnData = multicall.aggregate3Value{value: 3 ether}(calls);
+
+        // Verify call results
+        assertTrue(returnData[0].success, "Call 1 should succeed");
+        assertFalse(returnData[1].success, "Call 2 should fail");
+        assertTrue(returnData[2].success, "Call 3 should succeed");
+
+        // Verify balances
+        // Sender should have spent 2 ETH (3 ETH sent - 1 ETH refunded)
+        assertEq(address(this).balance, senderBalanceBefore - 2 ether, "Sender should be refunded 1 ETH");
+        // EtherSink should have received 2 ETH from the first call
+        assertEq(address(etherSink).balance, etherSinkBalanceBefore + 2 ether, "EtherSink should receive 2 ETH");
+        // Multicall contract should have no remaining balance
+        assertEq(address(multicall).balance, 0, "Multicall should have no remaining balance");
+    }
+
+    receive() external payable {}
+
     /// >>>>>>>>>>>>>>>>>>>>>>  HELPER TESTS  <<<<<<<<<<<<<<<<<<<<<<< ///
 
     function testGetBlockHash(uint256 blockNumber) public {

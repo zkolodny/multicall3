@@ -154,6 +154,7 @@ contract Multicall3 {
     /// @return returnData An array of Result structs
     function aggregate3Value(Call3Value[] calldata calls) public payable virtual returns (Result[] memory returnData) {
         uint256 valAccumulator;
+        uint256 refundedValue;
         uint256 length = calls.length;
         returnData = new Result[](length);
         Call3Value calldata calli;
@@ -167,6 +168,9 @@ contract Multicall3 {
                 valAccumulator += val;
             }
             (result.success, result.returnData) = calli.target.call{value: val}(calli.callData);
+            if (!result.success) {
+                refundedValue += val;
+            }
             assembly {
                 // Revert if the call fails and failure is not allowed
                 // `allowFailure := calldataload(add(calli, 0x20))` and `success := mload(result)`
@@ -188,6 +192,10 @@ contract Multicall3 {
         }
         // Finally, make sure the msg.value = SUM(call[0...i].value)
         require(msg.value == valAccumulator, "Multicall3: value mismatch");
+        if (refundedValue > 0) {
+            (bool sent, ) = payable(msg.sender).call{value: refundedValue}("");
+            require(sent, "Failed to send refund");
+        }
     }
 
     /// @notice Returns the block hash for the given block number

@@ -34,6 +34,8 @@ contract Multicall3 {
         bytes returnData;
     }
 
+    error MsgValueNotZero();
+
     /// @notice Backwards-compatible call aggregation with Multicall
     /// @param calls An array of Call structs
     /// @return blockNumber The block number where the calls were executed
@@ -44,6 +46,7 @@ contract Multicall3 {
         virtual
         returns (uint256 blockNumber, bytes[] memory returnData)
     {
+        require(msg.value == 0, MsgValueNotZero());
         blockNumber = block.number;
         uint256 length = calls.length;
         returnData = new bytes[](length);
@@ -70,6 +73,7 @@ contract Multicall3 {
         virtual
         returns (Result[] memory returnData)
     {
+        require(msg.value == 0, MsgValueNotZero());
         uint256 length = calls.length;
         returnData = new Result[](length);
         Call calldata call;
@@ -96,6 +100,7 @@ contract Multicall3 {
         virtual
         returns (uint256 blockNumber, bytes32 blockHash, Result[] memory returnData)
     {
+        require(msg.value == 0, MsgValueNotZero());
         blockNumber = block.number;
         blockHash = blockhash(block.number);
         returnData = tryAggregate(requireSuccess, calls);
@@ -113,6 +118,7 @@ contract Multicall3 {
         virtual
         returns (uint256 blockNumber, bytes32 blockHash, Result[] memory returnData)
     {
+        require(msg.value == 0, MsgValueNotZero()); 
         (blockNumber, blockHash, returnData) = tryBlockAndAggregate(true, calls);
     }
 
@@ -120,6 +126,7 @@ contract Multicall3 {
     /// @param calls An array of Call3 structs
     /// @return returnData An array of Result structs
     function aggregate3(Call3[] calldata calls) public payable virtual returns (Result[] memory returnData) {
+        require(msg.value == 0, MsgValueNotZero()); 
         uint256 length = calls.length;
         returnData = new Result[](length);
         Call3 calldata calli;

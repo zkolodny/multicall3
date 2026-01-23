@@ -256,4 +256,47 @@ contract Multicall3Test is Test {
     function testGetChainId() public {
         assertEq(block.chainid, multicall.getChainId());
     }
+
+    /// >>>>>>>>>>>>>>>  MSG.VALUE NOT ZERO TESTS  <<<<<<<<<<<<<<<<< ///
+
+    function testAggregateRevertsWithMsgValue() public {
+        Multicall3.Call[] memory calls = new Multicall3.Call[](1);
+        calls[0] = Multicall3.Call(address(callee), abi.encodeWithSignature("getBlockHash(uint256)", block.number));
+        vm.deal(address(this), 1 ether);
+        vm.expectRevert(Multicall3.MsgValueNotZero.selector);
+        multicall.aggregate{value: 1}(calls);
+    }
+
+    function testTryAggregateRevertsWithMsgValue() public {
+        Multicall3.Call[] memory calls = new Multicall3.Call[](1);
+        calls[0] = Multicall3.Call(address(callee), abi.encodeWithSignature("getBlockHash(uint256)", block.number));
+        vm.deal(address(this), 1 ether);
+        vm.expectRevert(Multicall3.MsgValueNotZero.selector);
+        multicall.tryAggregate{value: 1}(false, calls);
+    }
+
+    function testTryBlockAndAggregateRevertsWithMsgValue() public {
+        Multicall3.Call[] memory calls = new Multicall3.Call[](1);
+        calls[0] = Multicall3.Call(address(callee), abi.encodeWithSignature("getBlockHash(uint256)", block.number));
+        vm.deal(address(this), 1 ether);
+        vm.expectRevert(Multicall3.MsgValueNotZero.selector);
+        multicall.tryBlockAndAggregate{value: 1}(false, calls);
+    }
+
+    function testBlockAndAggregateRevertsWithMsgValue() public {
+        Multicall3.Call[] memory calls = new Multicall3.Call[](1);
+        calls[0] = Multicall3.Call(address(callee), abi.encodeWithSignature("getBlockHash(uint256)", block.number));
+        vm.deal(address(this), 1 ether);
+        vm.expectRevert(Multicall3.MsgValueNotZero.selector);
+        multicall.blockAndAggregate{value: 1}(calls);
+    }
+
+    function testAggregate3RevertsWithMsgValue() public {
+        Multicall3.Call3[] memory calls = new Multicall3.Call3[](1);
+        calls[0] =
+            Multicall3.Call3(address(callee), false, abi.encodeWithSignature("getBlockHash(uint256)", block.number));
+        vm.deal(address(this), 1 ether);
+        vm.expectRevert(Multicall3.MsgValueNotZero.selector);
+        multicall.aggregate3{value: 1}(calls);
+    }
 }

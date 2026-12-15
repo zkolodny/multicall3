@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.12;
+pragma solidity 0.8.30;
 
 /// @title Multicall3
 /// @notice Aggregate results from multiple function calls
@@ -34,11 +34,19 @@ contract Multicall3 {
         bytes returnData;
     }
 
+    error MsgValueNotZero();
+
     /// @notice Backwards-compatible call aggregation with Multicall
     /// @param calls An array of Call structs
     /// @return blockNumber The block number where the calls were executed
     /// @return returnData An array of bytes containing the responses
-    function aggregate(Call[] calldata calls) public payable returns (uint256 blockNumber, bytes[] memory returnData) {
+    function aggregate(Call[] calldata calls)
+        public
+        payable
+        virtual
+        returns (uint256 blockNumber, bytes[] memory returnData)
+    {
+        require(msg.value == 0, MsgValueNotZero());
         blockNumber = block.number;
         uint256 length = calls.length;
         returnData = new bytes[](length);
@@ -48,7 +56,9 @@ contract Multicall3 {
             call = calls[i];
             (success, returnData[i]) = call.target.call(call.callData);
             require(success, "Multicall3: call failed");
-            unchecked { ++i; }
+            unchecked {
+                ++i;
+            }
         }
     }
 
@@ -57,7 +67,13 @@ contract Multicall3 {
     /// @param requireSuccess If true, require all calls to succeed
     /// @param calls An array of Call structs
     /// @return returnData An array of Result structs
-    function tryAggregate(bool requireSuccess, Call[] calldata calls) public payable returns (Result[] memory returnData) {
+    function tryAggregate(bool requireSuccess, Call[] calldata calls)
+        public
+        payable
+        virtual
+        returns (Result[] memory returnData)
+    {
+        require(msg.value == 0, MsgValueNotZero());
         uint256 length = calls.length;
         returnData = new Result[](length);
         Call calldata call;
@@ -66,7 +82,9 @@ contract Multicall3 {
             call = calls[i];
             (result.success, result.returnData) = call.target.call(call.callData);
             if (requireSuccess) require(result.success, "Multicall3: call failed");
-            unchecked { ++i; }
+            unchecked {
+                ++i;
+            }
         }
     }
 
@@ -76,7 +94,13 @@ contract Multicall3 {
     /// @return blockNumber The block number where the calls were executed
     /// @return blockHash The hash of the block where the calls were executed
     /// @return returnData An array of Result structs
-    function tryBlockAndAggregate(bool requireSuccess, Call[] calldata calls) public payable returns (uint256 blockNumber, bytes32 blockHash, Result[] memory returnData) {
+    function tryBlockAndAggregate(bool requireSuccess, Call[] calldata calls)
+        public
+        payable
+        virtual
+        returns (uint256 blockNumber, bytes32 blockHash, Result[] memory returnData)
+    {
+        require(msg.value == 0, MsgValueNotZero());
         blockNumber = block.number;
         blockHash = blockhash(block.number);
         returnData = tryAggregate(requireSuccess, calls);
@@ -88,14 +112,21 @@ contract Multicall3 {
     /// @return blockNumber The block number where the calls were executed
     /// @return blockHash The hash of the block where the calls were executed
     /// @return returnData An array of Result structs
-    function blockAndAggregate(Call[] calldata calls) public payable returns (uint256 blockNumber, bytes32 blockHash, Result[] memory returnData) {
+    function blockAndAggregate(Call[] calldata calls)
+        public
+        payable
+        virtual
+        returns (uint256 blockNumber, bytes32 blockHash, Result[] memory returnData)
+    {
+        require(msg.value == 0, MsgValueNotZero()); 
         (blockNumber, blockHash, returnData) = tryBlockAndAggregate(true, calls);
     }
 
     /// @notice Aggregate calls, ensuring each returns success if required
     /// @param calls An array of Call3 structs
     /// @return returnData An array of Result structs
-    function aggregate3(Call3[] calldata calls) public payable returns (Result[] memory returnData) {
+    function aggregate3(Call3[] calldata calls) public payable virtual returns (Result[] memory returnData) {
+        require(msg.value == 0, MsgValueNotZero()); 
         uint256 length = calls.length;
         returnData = new Result[](length);
         Call3 calldata calli;
@@ -118,7 +149,9 @@ contract Multicall3 {
                     revert(0x00, 0x64)
                 }
             }
-            unchecked { ++i; }
+            unchecked {
+                ++i;
+            }
         }
     }
 
@@ -126,8 +159,9 @@ contract Multicall3 {
     /// @notice Reverts if msg.value is less than the sum of the call values
     /// @param calls An array of Call3Value structs
     /// @return returnData An array of Result structs
-    function aggregate3Value(Call3Value[] calldata calls) public payable returns (Result[] memory returnData) {
+    function aggregate3Value(Call3Value[] calldata calls) public payable virtual returns (Result[] memory returnData) {
         uint256 valAccumulator;
+        uint256 refundedValue;
         uint256 length = calls.length;
         returnData = new Result[](length);
         Call3Value calldata calli;
@@ -137,8 +171,13 @@ contract Multicall3 {
             uint256 val = calli.value;
             // Humanity will be a Type V Kardashev Civilization before this overflows - andreas
             // ~ 10^25 Wei in existence << ~ 10^76 size uint fits in a uint256
-            unchecked { valAccumulator += val; }
+            unchecked {
+                valAccumulator += val;
+            }
             (result.success, result.returnData) = calli.target.call{value: val}(calli.callData);
+            if (!result.success) {
+                refundedValue += val;
+            }
             assembly {
                 // Revert if the call fails and failure is not allowed
                 // `allowFailure := calldataload(add(calli, 0x20))` and `success := mload(result)`
@@ -151,13 +190,19 @@ contract Multicall3 {
                     mstore(0x24, 0x0000000000000000000000000000000000000000000000000000000000000017)
                     // set revert string: bytes32(abi.encodePacked("Multicall3: call failed"))
                     mstore(0x44, 0x4d756c746963616c6c333a2063616c6c206661696c6564000000000000000000)
-                    revert(0x00, 0x84)
+                    revert(0x00, 0x64)
                 }
             }
-            unchecked { ++i; }
+            unchecked {
+                ++i;
+            }
         }
         // Finally, make sure the msg.value = SUM(call[0...i].value)
         require(msg.value == valAccumulator, "Multicall3: value mismatch");
+        if (refundedValue > 0) {
+            (bool sent, ) = payable(msg.sender).call{value: refundedValue}("");
+            require(sent, "Failed to send refund");
+        }
     }
 
     /// @notice Returns the block hash for the given block number
@@ -178,7 +223,7 @@ contract Multicall3 {
 
     /// @notice Returns the block difficulty
     function getCurrentBlockDifficulty() public view returns (uint256 difficulty) {
-        difficulty = block.difficulty;
+        difficulty = block.prevrandao;
     }
 
     /// @notice Returns the block gas limit
